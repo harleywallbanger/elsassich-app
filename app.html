@@ -615,19 +615,33 @@ function AlsacienApp() {
     try {
       const _schema = '{"direction":"' + dirLabel + '","translation":"...","phonetic":"...","bas_rhin":null,"haut_rhin":null,"notes":"...","literal":null,"register":"..."}';
       const _prompt = "Tu es un expert linguiste specialise dans le dialecte alsacien (Elsassisch), graphie ORTHAL stricte. REGLES IMPORTANTES : ecris morje (jamais Morn/Morgen), ecris geht (jamais gaht/gohn), ich (jamais ìch), wie geht's (jamais wie gaht's), Kerich (jamais Kilch/Kirch), geh (jamais gohn/gang), guet (jamais güet), nit (jamais nìt), isch (jamais ischt). Utilise exclusivement les formes ORTHAL normalisees. DIRECTION : " + dirForce + " Reponds UNIQUEMENT en JSON valide sans backticks : " + _schema + " Texte : " + cleaned;
-      const res = await fetch("https://elsassisch-proxy.vercel.app/api/translate", {
-        method:"POST",
-        headers:{"Content-Type":"application/json"},
-        body: JSON.stringify({
-          model:"claude-sonnet-4-6", max_tokens:1000,
-          messages:[{ role:"user", content: _prompt }]
-        })
-      });
+      let res;
+      try {
+        res = await fetch("https://elsassisch-proxy.vercel.app/api/translate", {
+          method:"POST",
+          headers:{"Content-Type":"application/json"},
+          body: JSON.stringify({
+            model:"claude-sonnet-4-6", max_tokens:1000,
+            messages:[{ role:"user", content: _prompt }]
+          })
+        });
+      } catch (netErr) {
+        console.error("[translate] réseau indisponible :", netErr);
+        const err = new Error("network");
+        err.kind = "network";
+        throw err;
+      }
+      const raw = await res.text().catch(() => "");
       let data = null;
-      try { data = await res.json(); } catch { data = null; }
+      try { data = JSON.parse(raw); } catch { data = null; }
       if (!res.ok || !data || data.error) {
-        const err = new Error((data && data.error && data.error.message) || ("HTTP " + res.status));
-        err.server = true;
+        const msg = (data && data.error && data.error.message) || raw || "";
+        console.error("[translate] HTTP " + res.status + " :", msg);
+        let kind = "server";
+        if ((res.status === 400 || res.status === 402) && /credit|billing/i.test(msg)) kind = "billing";
+        else if (res.status === 429) kind = "ratelimit";
+        const err = new Error(msg || ("HTTP " + res.status));
+        err.kind = kind;
         throw err;
       }
       const txt2 = data.content?.map(b=>b.text||"").join("")||"";
@@ -649,16 +663,17 @@ function AlsacienApp() {
       addXp(10);
       setHistory(h => [{ input:cleaned, result:parsed, ts:new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"}) }, ...h].slice(0,20));
     } catch (e) {
-      console.error("translate error:", e);
-      const isServer = e && e.server;
-      const isNetwork = !isServer && e instanceof TypeError;
+      const ERR_MSG = {
+        network:   "Pas de connexion internet",
+        billing:   "Service temporairement indisponible, réessayez plus tard",
+        ratelimit: "Trop de demandes, patientez un instant",
+        server:    "Erreur du service de traduction"
+      };
+      const kind = (e && e.kind) || "server";
+      if (!(e && e.kind)) console.error("[translate] réponse inattendue :", e);
       setResult({
-        translation: isNetwork
-          ? "Oyééé ! Z'isch koi Netz dò — Vérifie ta connexion !"
-          : "Oyééé ! D'Iwersetzung isch grad nit verfiegbar.",
-        notes: isNetwork
-          ? "Erreur réseau. Réessaie dans un moment."
-          : (isServer ? "Service de traduction momentanément indisponible. Réessaie plus tard." : "Réponse inattendue du service. Réessaie dans un moment."),
+        translation: ERR_MSG[kind],
+        notes: "",
         direction:dirLabel, phonetic:"", bas_rhin:null, haut_rhin:null, literal:null, register:"—" });
     }
     setLoading(false);
