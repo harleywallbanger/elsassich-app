@@ -623,7 +623,13 @@ function AlsacienApp() {
           messages:[{ role:"user", content: _prompt }]
         })
       });
-      const data = await res.json();
+      let data = null;
+      try { data = await res.json(); } catch { data = null; }
+      if (!res.ok || !data || data.error) {
+        const err = new Error((data && data.error && data.error.message) || ("HTTP " + res.status));
+        err.server = true;
+        throw err;
+      }
       const txt2 = data.content?.map(b=>b.text||"").join("")||"";
       const parsed = JSON.parse(txt2.replace(/\`\`\`json|\`\`\`/g,"").trim());
       // Apply post-corrections to translation
@@ -642,8 +648,18 @@ function AlsacienApp() {
       setResult(parsed);
       addXp(10);
       setHistory(h => [{ input:cleaned, result:parsed, ts:new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"}) }, ...h].slice(0,20));
-    } catch {
-      setResult({ translation:"Oyééé ! Z'isch koi Netz dò — Vérifie ta connexion !", notes:"Erreur réseau. Réessaie dans un moment.", direction:dirLabel, phonetic:"", bas_rhin:null, haut_rhin:null, literal:null, register:"—" });
+    } catch (e) {
+      console.error("translate error:", e);
+      const isServer = e && e.server;
+      const isNetwork = !isServer && e instanceof TypeError;
+      setResult({
+        translation: isNetwork
+          ? "Oyééé ! Z'isch koi Netz dò — Vérifie ta connexion !"
+          : "Oyééé ! D'Iwersetzung isch grad nit verfiegbar.",
+        notes: isNetwork
+          ? "Erreur réseau. Réessaie dans un moment."
+          : (isServer ? "Service de traduction momentanément indisponible. Réessaie plus tard." : "Réponse inattendue du service. Réessaie dans un moment."),
+        direction:dirLabel, phonetic:"", bas_rhin:null, haut_rhin:null, literal:null, register:"—" });
     }
     setLoading(false);
   };
