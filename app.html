@@ -481,7 +481,7 @@ function AlsacienApp() {
   const [pronPlaying, setPronPlaying] = useState(false);
   const pronLoopRef = useRef(false);
   const pronRateRef = useRef(0.75);
-  const [shuffled] = useState(() => [...QUIZ].sort(()=>Math.random()-0.5));
+  const [shuffled] = useState(() => [...QUIZ].sort(()=>Math.random()-0.5).map(q => { const order = q.a.map((_,i)=>i).sort(()=>Math.random()-0.5); return { ...q, a: order.map(i=>q.a[i]), c: order.indexOf(q.c) }; }));
   const [wordOfDay] = useState(() => DICTIONARY[Math.floor(Math.random()*DICTIONARY.length)]);
   const [exemples, setExemples] = useState(() => [...EXEMPLES_ALL].sort(()=>Math.random()-0.5).slice(0,6));
   const [lessonCat, setLessonCat] = useState(null);
@@ -1018,7 +1018,7 @@ function AlsacienApp() {
     .qq{font-family:'Cormorant Garamond',serif;font-size:22px;color:\${T.text};font-weight:700;line-height:1.3}
     .qanswers{display:flex;flex-direction:column;gap:8px}
     .qans{width:100%;border:none;border-radius:13px;padding:13px 15px;text-align:left;font-family:'Outfit',sans-serif;font-size:14px;color:\${T.text};cursor:pointer;font-weight:500;display:flex;align-items:center;gap:11px;transition:all .2s;background:\${T.surface};box-shadow:3px 3px 8px \${T.shdDark},-3px -3px 8px \${T.shdLight}}
-    .qans:hover:not(:disabled){transform:translateX(4px);color:\${T.accent}}
+    @media (hover:hover){.qans:hover:not(:disabled){transform:translateX(4px);color:\${T.accent}}}
     .qans:disabled{cursor:not-allowed}
     .qans.correct{background:#E8F5E9;box-shadow:inset 2px 2px 5px rgba(0,0,0,.06);color:#1B5E20}
     .qans.wrong{background:#FFEBEE;box-shadow:inset 2px 2px 5px rgba(0,0,0,.06);color:#B71C1C}
@@ -1437,7 +1437,7 @@ function AlsacienApp() {
                     let cls="qans";
                     if(quizPick!==null){ if(i===shuffled[quizIdx].c) cls+=" correct"; else if(i===quizPick) cls+=" wrong"; }
                     return (
-                      <button key={i} className={cls} onClick={()=>pickAnswer(i)} disabled={quizPick!==null}>
+                      <button key={quizIdx+'-'+i} className={cls} onClick={()=>pickAnswer(i)} disabled={quizPick!==null}>
                         <div className="qans-ico">{quizPick===null?"ABCD"[i]:i===shuffled[quizIdx].c?"✓":i===quizPick?"✗":"ABCD"[i]}</div>
                         {a}
                       </button>
