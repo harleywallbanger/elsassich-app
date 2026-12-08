@@ -597,11 +597,50 @@ function AlsacienApp() {
     window.ReactNativeWebView.postMessage(JSON.stringify({ type: "speak", id, text, rate }));
   };
   const stopTTS = () => {
+    if (audioRef.current) { try { audioRef.current.onended = null; audioRef.current.pause(); } catch (e) {} audioRef.current = null; }
     if (hasNativeTTS()) { ttsCbRef.current = {}; window.ReactNativeWebView.postMessage(JSON.stringify({ type: "stop" })); }
     window.speechSynthesis?.cancel();
   };
 
-  const speak = useCallback((text, id) => {
+  // Prononciation : 1) enregistrement réel s'il existe (audio/index.json),
+  // 2) sinon voix de synthèse, avec le texte réécrit pour une voix allemande
+  // (tts.json pour les corrections manuelles, puis règles automatiques).
+  const ttsMapRef = useRef({});
+  const audioMapRef = useRef({});
+  const audioRef = useRef(null);
+  useEffect(() => {
+    fetch("tts.json", { cache: "no-cache" }).then(r => r.ok ? r.json() : {}).then(j => { ttsMapRef.current = j || {}; }).catch(() => {});
+    fetch("audio/index.json", { cache: "no-cache" }).then(r => r.ok ? r.json() : {}).then(j => { audioMapRef.current = j || {}; }).catch(() => {});
+  }, []);
+  const ttsRules = (t) => {
+    let s = " " + t + " ";
+    s = s.replace(/m'r\\b/g, "mer").replace(/M'r\\b/g, "Mer").replace(/d'r\\b/g, "der").replace(/D'r\\b/g, "Der").replace(/ dr /g, " der ");
+    s = s.replace(/üe/g, "uä").replace(/Üe/g, "Uä");
+    s = s.replace(/ou/g, "u").replace(/Ou/g, "U").replace(/ae/g, "ä").replace(/Ae/g, "Ä");
+    s = s.replace(/[ùû]/g, "u").replace(/[àâ]/g, "a").replace(/[ìî]/g, "i").replace(/[òô]/g, "o").replace(/[èëê]/g, "ä").replace(/é/g, "e");
+    s = s.replace(/\\s*\\/\\s*/g, ", ");
+    return s.trim();
+  };
+  const ttsOf = (text) => ttsMapRef.current[text] || ttsRules(text || "");
+  const stopAudio = () => { if (audioRef.current) { try { audioRef.current.onended = null; audioRef.current.pause(); } catch (e) {} audioRef.current = null; } };
+  const playRecording = (text, rate, onStart, onDone) => {
+    const file = audioMapRef.current[text];
+    if (!file) return false;
+    stopAudio();
+    const a = new Audio("audio/" + file);
+    a.playbackRate = Math.max(0.5, Math.min(1.5, (rate || 0.9) / 0.9));
+    a.onended = () => { audioRef.current = null; onDone?.(); };
+    a.onerror = () => { audioRef.current = null; onDone?.(); };
+    audioRef.current = a;
+    onStart?.();
+    a.play().catch(() => { audioRef.current = null; onDone?.(); });
+    return true;
+  };
+
+  const speak = useCallback((rawText, id, ttsOverride) => {
+    stopTTS();
+    if (playRecording(rawText, 0.82, () => setSpeaking(id), () => setSpeaking(null))) return;
+    const text = ttsOverride || ttsOf(rawText);
     if (hasNativeTTS()) { setSpeaking(id); nativeSpeak(text, 0.82, () => setSpeaking(null)); return; }
     if (!window.speechSynthesis) return;
     window.speechSynthesis.cancel();
@@ -614,7 +653,10 @@ function AlsacienApp() {
  
   const pronWords = DICTIONARY.filter(d => d.cat === pronCat);
  
-  const speakWord = useCallback((text, rate, onDone) => {
+  const speakWord = useCallback((rawText, rate, onDone) => {
+    stopAudio();
+    if (playRecording(rawText, rate, null, onDone)) return;
+    const text = ttsOf(rawText);
     if (hasNativeTTS()) { nativeSpeak(text, rate, onDone); return; }
     if (!window.speechSynthesis) { onDone?.(); return; }
     window.speechSynthesis.cancel();
@@ -656,8 +698,8 @@ function AlsacienApp() {
       ? "Traduis ce texte FRANÇAIS en dialecte alsacien authentique (Elsässisch, graphie ORTHAL)."
       : "Traduis ce texte ALSACIEN en français courant.";
     try {
-      const _schema = '{"direction":"' + dirLabel + '","translation":"...","phonetic":"...","bas_rhin":null,"haut_rhin":null,"notes":"...","literal":null,"register":"..."}';
-      const _prompt = "Tu es un expert linguiste specialise dans le dialecte alsacien (Elsassisch), graphie ORTHAL stricte. REGLES IMPORTANTES : ecris morje (jamais Morn/Morgen), ecris geht (jamais gaht/gohn), ich (jamais ìch), wie geht's (jamais wie gaht's), Kerich (jamais Kilch/Kirch), geh (jamais gohn/gang), guet (jamais güet), nit (jamais nìt), isch (jamais ischt). Utilise exclusivement les formes ORTHAL normalisees. DIRECTION : " + dirForce + " Reponds UNIQUEMENT en JSON valide sans backticks : " + _schema + " Texte : " + cleaned;
+      const _schema = '{"direction":"' + dirLabel + '","translation":"...","phonetic":"...","tts":"...","bas_rhin":null,"haut_rhin":null,"notes":"...","literal":null,"register":"..."}';
+      const _prompt = "Tu es un expert linguiste specialise dans le dialecte alsacien (Elsassisch), graphie ORTHAL stricte. REGLES IMPORTANTES : ecris morje (jamais Morn/Morgen), ecris geht (jamais gaht/gohn), ich (jamais ìch), wie geht's (jamais wie gaht's), Kerich (jamais Kilch/Kirch), geh (jamais gohn/gang), guet (jamais güet), nit (jamais nìt), isch (jamais ischt). Utilise exclusivement les formes ORTHAL normalisees. DIRECTION : " + dirForce + " Le champ tts contient la traduction alsacienne reecrite en orthographe allemande simple, sans accents, pour qu'une voix de synthese allemande la prononce comme un Alsacien (ex. Güete Morje -> Guäte Morje, Bùschùr -> Buschur) ; si la traduction est en francais, tts vaut null. Reponds UNIQUEMENT en JSON valide sans backticks : " + _schema + " Texte : " + cleaned;
       let res;
       try {
         res = await fetch("https://elsassisch-proxy.vercel.app/api/translate", {
@@ -752,13 +794,40 @@ function AlsacienApp() {
     }
   };
  
+  const hasNativeShare = () => !!(window.ReactNativeWebView && window.ELSASSICH_NATIVE_SHARE);
+  const postNative = (msg) => window.ReactNativeWebView.postMessage(JSON.stringify(msg));
+  const copyText = (text) => {
+    if (hasNativeShare()) { postNative({ type: "copy", text }); return; }
+    const fallback = () => {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+        document.body.appendChild(ta); ta.select(); document.execCommand("copy"); document.body.removeChild(ta);
+      } catch (e) {}
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).catch(fallback);
+    else fallback();
+  };
+  const openExternal = (url) => {
+    if (hasNativeShare()) { postNative({ type: "openUrl", url }); return; }
+    window.open(url, "_blank");
+  };
+  const shareText = () => input + " → " + result.translation + " — Elsassich";
   const copyToClipboard = () => {
     if (!result) return;
-    navigator.clipboard.writeText(input + " → " + result.translation + " / " + result.phonetic + " / Via Elsassich");
+    copyText(input + " → " + result.translation + " / " + result.phonetic + " / Via Elsassich");
     setCopyOk(true); setTimeout(() => { setCopyOk(false); setShowShare(false); }, 1500);
   };
-  const shareWhatsApp = () => { if (!result) return; window.open("https://wa.me/?text="+encodeURIComponent(input+" → "+result.translation+" — Elsassich"), "_blank"); setShowShare(false); };
-  const shareNative = () => { if (navigator.share && result) navigator.share({ title:"Elsassich", text:input+" → "+result.translation }).catch(()=>{}); setShowShare(false); };
+  const shareWhatsApp = () => { if (!result) return; openExternal("https://wa.me/?text="+encodeURIComponent(shareText())); setShowShare(false); };
+  const shareNative = () => {
+    if (!result) return;
+    if (hasNativeShare()) { postNative({ type: "share", text: shareText() }); setShowShare(false); return; }
+    if (navigator.share) { navigator.share({ title:"Elsassich", text: shareText() }).catch(()=>{}); setShowShare(false); return; }
+    // Ancienne version Android sans partage natif : on copie et on prévient.
+    copyText(shareText());
+    setCopyOk(true); setTimeout(() => { setCopyOk(false); setShowShare(false); }, 2500);
+    alert("Texte copié ! Ouvre ton appli de messages et colle-le (appui long → Coller).");
+  };
  
   const swipeStartX = useRef(null);
   const handleSwipeStart = (e) => { swipeStartX.current = e.touches?.[0]?.clientX ?? e.clientX; };
@@ -1233,7 +1302,7 @@ function AlsacienApp() {
                 {result.register && <span className="reg-tag">🏷️ {result.register}</span>}
                 {result.notes && <div className="res-note" style={{marginTop:10}}>🧠 {result.notes}</div>}
                 <div className="res-actions" ref={shareRef}>
-                  <button className="res-btn" onClick={() => speak(result.translation,"res")}>{speaking==="res"?"🔊 Lecture…":"🔊 Écouter"}</button>
+                  <button className="res-btn" onClick={() => speak(result.translation,"res",result.tts)}>{speaking==="res"?"🔊 Lecture…":"🔊 Écouter"}</button>
                   <button className="res-btn" onClick={() => setShowShare(s=>!s)}>📤 Envoyer</button>
                   <button className="res-btn" onClick={() => {setInput("");setResult(null);}}>🗑️</button>
                   {showShare && (
@@ -1241,7 +1310,7 @@ function AlsacienApp() {
                       <div className="share-row">
                         <button className="share-btn" onClick={copyToClipboard}><span>{copyOk?"✅":"📋"}</span><span>{copyOk?"Copié !":"Copier"}</span></button>
                         <button className="share-btn" onClick={shareWhatsApp}><span>💬</span><span>WhatsApp</span></button>
-                        <button className="share-btn" onClick={shareNative}><span>📱</span><span>iMessage</span></button>
+                        <button className="share-btn" onClick={shareNative}><span>📱</span><span>Partager</span></button>
                       </div>
                     </div>
                   )}
@@ -1599,7 +1668,7 @@ function AlsacienApp() {
                     disabled={!correctWord.trim()||!correctSugg.trim()}
                     onClick={()=>{
                       const mailto = \`mailto:jerome75veit@gmail.com?subject=Correction%20Elsassich&body=\${encodeURIComponent("Mot/phrase : "+correctWord+"\\n\\nCorrection proposée : "+correctSugg+"\\n\\nVielmols merci !")}\`;
-                      window.open(mailto);
+                      (window.ReactNativeWebView && window.ELSASSICH_NATIVE_SHARE) ? window.ReactNativeWebView.postMessage(JSON.stringify({type:"openUrl",url:mailto})) : window.open(mailto);
                       setCorrectSent(true);
                     }}>
                     📤 Envoyer la correction
