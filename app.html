@@ -560,11 +560,53 @@ function AlsacienApp() {
     return text;
   };
  
+  // Choix de la voix : on préfère une voix suisse alémanique (de-CH), plus proche
+  // de l'alsacien, puis une voix allemande ; sinon la voix par défaut du système.
+  const pickVoice = () => {
+    const voices = window.speechSynthesis?.getVoices?.() || [];
+    const norm = v => (v.lang || "").replace("_", "-").toLowerCase();
+    return voices.find(v => norm(v) === "de-ch")
+        || voices.find(v => norm(v).startsWith("gsw"))
+        || voices.find(v => norm(v) === "de-de")
+        || voices.find(v => norm(v).startsWith("de"))
+        || null;
+  };
+  const applyVoice = (u) => {
+    const v = pickVoice();
+    if (v) { u.voice = v; u.lang = v.lang; } else { u.lang = "de-DE"; }
+  };
+  useEffect(() => {
+    // Les voix se chargent de façon asynchrone sur certains navigateurs / WebView
+    if (window.speechSynthesis) {
+      window.speechSynthesis.getVoices();
+      window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
+    }
+  }, []);
+
+  // Voix native (appli Android/iOS) : la WebView Android n'a pas speechSynthesis,
+  // l'appli injecte window.ELSASSICH_NATIVE_TTS et prononce via expo-speech.
+  const hasNativeTTS = () => !!(window.ReactNativeWebView && window.ELSASSICH_NATIVE_TTS);
+  const ttsCbRef = useRef({});
+  useEffect(() => {
+    window.__elsTtsDone = (id) => { const cb = ttsCbRef.current[id]; delete ttsCbRef.current[id]; cb?.(); };
+  }, []);
+  const nativeSpeak = (text, rate, onDone) => {
+    ttsCbRef.current = {};
+    const id = String(Date.now()) + Math.random().toString(36).slice(2, 7);
+    if (onDone) ttsCbRef.current[id] = onDone;
+    window.ReactNativeWebView.postMessage(JSON.stringify({ type: "speak", id, text, rate }));
+  };
+  const stopTTS = () => {
+    if (hasNativeTTS()) { ttsCbRef.current = {}; window.ReactNativeWebView.postMessage(JSON.stringify({ type: "stop" })); }
+    window.speechSynthesis?.cancel();
+  };
+
   const speak = useCallback((text, id) => {
+    if (hasNativeTTS()) { setSpeaking(id); nativeSpeak(text, 0.82, () => setSpeaking(null)); return; }
     if (!window.speechSynthesis) return;
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = "de-DE"; u.rate = 0.82; u.pitch = 1.05;
+    applyVoice(u); u.rate = 0.82; u.pitch = 1.05;
     u.onstart = () => setSpeaking(id);
     u.onend = () => setSpeaking(null);
     window.speechSynthesis.speak(u);
@@ -573,10 +615,11 @@ function AlsacienApp() {
   const pronWords = DICTIONARY.filter(d => d.cat === pronCat);
  
   const speakWord = useCallback((text, rate, onDone) => {
+    if (hasNativeTTS()) { nativeSpeak(text, rate, onDone); return; }
     if (!window.speechSynthesis) { onDone?.(); return; }
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = "de-DE"; u.rate = rate; u.pitch = 1.05;
+    applyVoice(u); u.rate = rate; u.pitch = 1.05;
     u.onend = () => onDone?.();
     window.speechSynthesis.speak(u);
   }, []);
@@ -598,7 +641,7 @@ function AlsacienApp() {
     setPronPlaying(true); playWordAt(0, pronWords, pronRate);
   };
   const stopPron = () => {
-    pronLoopRef.current = false; window.speechSynthesis?.cancel();
+    pronLoopRef.current = false; stopTTS();
     setPronPlaying(false); setPronIdx(null);
   };
   useEffect(() => { pronLoopRef.current = pronLoop; }, [pronLoop]);
