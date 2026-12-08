@@ -1672,7 +1672,11 @@ function AlsacienApp() {
                     disabled={!correctWord.trim()||!correctSugg.trim()}
                     onClick={()=>{
                       const mailto = \`mailto:jerome75veit@gmail.com?subject=Correction%20Elsassich&body=\${encodeURIComponent("Mot/phrase : "+correctWord+"\\n\\nCorrection proposée : "+correctSugg+"\\n\\nVielmols merci !")}\`;
-                      (window.ReactNativeWebView && window.ELSASSICH_NATIVE_SHARE) ? window.ReactNativeWebView.postMessage(JSON.stringify({type:"openUrl",url:mailto})) : window.open(mailto);
+                      const viaMail = () => { (window.ReactNativeWebView && window.ELSASSICH_NATIVE_SHARE) ? window.ReactNativeWebView.postMessage(JSON.stringify({type:"openUrl",url:mailto})) : window.open(mailto); };
+                      const platform = window.ReactNativeWebView ? (/iPhone|iPad|iPod/.test(navigator.userAgent) ? "ios-app" : "android-app") : "web";
+                      fetch("https://elsassisch-proxy.vercel.app/api/correction", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ word: correctWord, suggestion: correctSugg, platform }) })
+                        .then(r => { if (!r.ok) throw new Error("http " + r.status); })
+                        .catch(() => viaMail());
                       setCorrectSent(true);
                     }}>
                     📤 Envoyer la correction
