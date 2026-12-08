@@ -1606,7 +1606,10 @@ function AlsacienApp() {
         {showProfile && (
           <div className="correct-modal" onClick={e=>{if(e.target===e.currentTarget)setShowProfile(false);}}>
             <div className="profile-sheet">
-              <div className="correct-handle"/>
+              <div style={{position:"sticky",top:0,display:"flex",justifyContent:"flex-end",zIndex:2,marginBottom:-34}}>
+                <button onClick={()=>setShowProfile(false)} aria-label="Fermer" style={{background:"rgba(0,0,0,.12)",border:"none",borderRadius:"50%",width:36,height:36,fontSize:18,lineHeight:"36px",cursor:"pointer",color:"#333"}}>✕</button>
+              </div>
+              <div className="correct-handle" onClick={()=>setShowProfile(false)}/>
               <div className="profile-hero">
                 <div className="profile-lvl-ico">{getLevel(xp).icon}</div>
                 <div className="profile-lvl-name">{getLevel(xp).label}</div>
@@ -1643,6 +1646,7 @@ function AlsacienApp() {
                   );
                 })}
               </div>
+              <button className="correct-send" style={{marginTop:18,width:"100%"}} onClick={()=>setShowProfile(false)}>Fermer</button>
             </div>
           </div>
         )}
