@@ -857,7 +857,7 @@ function AlsacienApp() {
     { id:"expressions", label:"Exclamations", emoji:"😮", desc:"Oyé, Hopla, Oh Bab…" },
     { id:"politesse", label:"Politesse", emoji:"🎩", desc:"Merci, s'il vous plaît…" },
     { id:"météo", label:"Météo", emoji:"🌤️", desc:"Soleil, neige, brouillard…" },
-    { id:"gastronomie", label:"Gastronomie", emoji:"🥨", desc:"Les spécialités alsaciennes" },
+    { id:"géographie", label:"Villes & région", emoji:"🏰", desc:"Strossburi, Kolmer, Milhüse…" },
     { id:"humour", label:"Humour", emoji:"😄", desc:"Dackel, Späck, Extrawurcht…" },
   ];
   const lessonWords = lessonCat ? DICTIONARY.filter(d => d.cat === lessonCat).slice(0, 10) : [];
@@ -1454,7 +1454,7 @@ function AlsacienApp() {
               <div className="sec-title">Leçons 📚</div>
               <div className="sec-sub">Apprends par thème — flashcards + exercices</div>
               <div className="lesson-grid">
-                {LESSON_CATS.map(lc => (
+                {LESSON_CATS.filter(lc => DICTIONARY.filter(d => d.cat === lc.id).length >= 3).map(lc => (
                   <div key={lc.id} className="lcat" onClick={()=>startLesson(lc.id)}>
                     <div className="lcat-emoji">{lc.emoji}</div>
                     <div className="lcat-label">{lc.label}</div>
