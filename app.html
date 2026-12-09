@@ -511,6 +511,19 @@ function AlsacienApp() {
   const [streak, setStreak] = useState(() => { try { return parseInt(Storage.getItem('els_streak')||'0'); } catch { return 0; } });
   const [showLevelUp, setShowLevelUp] = useState(null);
   const [showProfile, setShowProfile] = useState(false);
+  const [showPartner, setShowPartner] = useState(false);
+  const [partnerForm, setPartnerForm] = useState({ name:"", city:"", contact:"", msg:"" });
+  const [partnerState, setPartnerState] = useState("idle");
+  const sendPartner = () => {
+    const f = partnerForm;
+    if (!f.name.trim() || !f.contact.trim()) return;
+    setPartnerState("sending");
+    const platform = window.ReactNativeWebView ? (/iPhone|iPad|iPod/.test(navigator.userAgent) ? "ios-app" : "android-app") : "web";
+    fetch("https://elsassisch-proxy.vercel.app/api/correction", { method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({ word: "PARTENAIRE : " + f.name.trim() + (f.city.trim() ? " (" + f.city.trim() + ")" : ""), suggestion: "Contact : " + f.contact.trim() + (f.msg.trim() ? " | Message : " + f.msg.trim() : ""), platform }) })
+      .then(r => { if (!r.ok) throw new Error("http " + r.status); setPartnerState("sent"); })
+      .catch(() => setPartnerState("error"));
+  };
   const [todayDone, setTodayDone] = useState(() => { try { return Storage.getItem('els_today') === today; } catch { return false; } });
  
   const addXp = useCallback((pts) => {
@@ -1571,6 +1584,7 @@ function AlsacienApp() {
           {tab==="ads" && <>
             <div className="sec-title">Partenaires locaux</div>
             <div className="sec-sub">Soutiens les commerces qui font vivre l'Alsace</div>
+            <div style={{background:"#FFF4D6",color:"#6B4E00",borderRadius:12,padding:"10px 12px",fontSize:13,margin:"4px 0 12px",lineHeight:1.4}}>🚧 <b>Bientôt</b> — les partenaires ci-dessous sont des exemples. Les vrais partenaires locaux arrivent après la phase de test.</div>
             {LOCAL_ADS.map((ad,i) => (
               <div key={i} className="adcard" style={{background:\`linear-gradient(135deg,\${ad.colors[0]},\${ad.colors[1]})\`}}>
                 <div className="adlogo">{ad.tag.split(" ")[0]}</div>
@@ -1580,19 +1594,47 @@ function AlsacienApp() {
                   <div className="addesc">{ad.desc}</div>
                   <div className="adtag">{ad.tag}</div>
                 </div>
-                <button className="adcta">Voir →</button>
+                <button className="adcta" disabled style={{opacity:.6,cursor:"default"}}>Bientôt</button>
               </div>
             ))}
             <div className="info-box">
               <h3>💼 Vous avez un commerce alsacien ?</h3>
               <p>Rejoignez notre réseau de partenaires et touchez des milliers d'utilisateurs passionnés de culture alsacienne. Carte rotative à 29€/mois.</p>
-              <button className="full-btn">📩 Nous contacter</button>
+              <button className="full-btn" onClick={()=>{ setShowPartner(true); setPartnerState("idle"); }}>📩 Nous contacter</button>
             </div>
             <div style={{textAlign:"center",fontSize:11,color:T.muted,marginTop:13}}>Partenaires locaux sélectionnés · Sans régie publicitaire externe</div>
           </>}
  
         </div>
  
+        {showPartner && (
+          <div className="correct-modal" onClick={e=>{ if(e.target===e.currentTarget) setShowPartner(false); }}>
+            <div className="correct-sheet">
+              <div className="correct-handle" onClick={()=>setShowPartner(false)}/>
+              {partnerState==="sent" ? (
+                <div style={{textAlign:"center",padding:"10px 0"}}>
+                  <div style={{fontSize:34}}>🥨</div>
+                  <div style={{fontWeight:700,margin:"8px 0"}}>Merci viel mol !</div>
+                  <div style={{fontSize:14,lineHeight:1.5}}>Votre demande est bien partie. Je vous recontacte rapidement.</div>
+                  <button className="correct-send" style={{marginTop:18,width:"100%"}} onClick={()=>setShowPartner(false)}>Fermer</button>
+                </div>
+              ) : (
+                <>
+                  <div style={{fontWeight:700,fontSize:17,marginBottom:6}}>💼 Devenir partenaire local</div>
+                  <div style={{fontSize:13,lineHeight:1.4,marginBottom:12}}>Laissez vos coordonnées, je vous recontacte.</div>
+                  <input className="correct-input" placeholder="Nom du commerce *" value={partnerForm.name} onChange={e=>setPartnerForm({...partnerForm,name:e.target.value})} maxLength={120} style={{width:"100%",marginBottom:8}}/>
+                  <input className="correct-input" placeholder="Ville" value={partnerForm.city} onChange={e=>setPartnerForm({...partnerForm,city:e.target.value})} maxLength={80} style={{width:"100%",marginBottom:8}}/>
+                  <input className="correct-input" placeholder="E-mail ou téléphone *" value={partnerForm.contact} onChange={e=>setPartnerForm({...partnerForm,contact:e.target.value})} maxLength={120} style={{width:"100%",marginBottom:8}}/>
+                  <textarea className="correct-input" placeholder="Message (facultatif)" value={partnerForm.msg} onChange={e=>setPartnerForm({...partnerForm,msg:e.target.value})} maxLength={600} rows={3} style={{width:"100%",marginBottom:8}}/>
+                  {partnerState==="error" && <div style={{color:"#B71C1C",fontSize:13,marginBottom:8}}>L'envoi n'a pas marché. Réessayez dans un instant.</div>}
+                  <button className="correct-send" style={{width:"100%"}} disabled={!partnerForm.name.trim()||!partnerForm.contact.trim()||partnerState==="sending"} onClick={sendPartner}>{partnerState==="sending"?"Envoi…":"📤 Envoyer"}</button>
+                  <button className="correct-cancel" style={{width:"100%",marginTop:8}} onClick={()=>setShowPartner(false)}>Annuler</button>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+
         {showLevelUp && (
           <div className="levelup-toast">
             <div className="levelup-ico">{showLevelUp.icon}</div>
