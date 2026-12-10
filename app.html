@@ -603,13 +603,33 @@ function AlsacienApp() {
   useEffect(() => {
     window.__elsTtsDone = (id) => { const cb = ttsCbRef.current[id]; delete ttsCbRef.current[id]; cb?.(); };
   }, []);
+  // Android : le moteur de voix « dort » après une pause et avale le 1er mot.
+  // On le réveille avec un texte vide avant le 1er mot, et si un mot se termine
+  // anormalement vite (moins de 250 ms), on le relance une fois.
+  const lastNativeRef = useRef(0);
+  const nativeGenRef = useRef(0);
   const nativeSpeak = (text, rate, onDone) => {
     ttsCbRef.current = {};
-    const id = String(Date.now()) + Math.random().toString(36).slice(2, 7);
-    if (onDone) ttsCbRef.current[id] = onDone;
-    window.ReactNativeWebView.postMessage(JSON.stringify({ type: "speak", id, text, rate }));
+    const gen = ++nativeGenRef.current;
+    const post = (o) => window.ReactNativeWebView.postMessage(JSON.stringify(o));
+    const send = (canRetry) => {
+      if (gen !== nativeGenRef.current) return;
+      const id = String(Date.now()) + Math.random().toString(36).slice(2, 7);
+      const t0 = Date.now();
+      ttsCbRef.current[id] = () => {
+        if (canRetry && gen === nativeGenRef.current && Date.now() - t0 < 250 && String(text || "").trim().length > 1) { send(false); return; }
+        onDone?.();
+      };
+      lastNativeRef.current = Date.now();
+      post({ type: "speak", id, text, rate });
+    };
+    const idle = Date.now() - lastNativeRef.current > 20000;
+    lastNativeRef.current = Date.now();
+    if (idle) { post({ type: "speak", id: "warm", text: " ", rate }); setTimeout(() => send(true), 400); }
+    else send(true);
   };
   const stopTTS = () => {
+    nativeGenRef.current++;
     if (audioRef.current) { try { audioRef.current.onended = null; audioRef.current.pause(); } catch (e) {} audioRef.current = null; }
     if (hasNativeTTS()) { ttsCbRef.current = {}; window.ReactNativeWebView.postMessage(JSON.stringify({ type: "stop" })); }
     window.speechSynthesis?.cancel();
