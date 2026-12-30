@@ -782,23 +782,30 @@ function AlsacienApp() {
     try {
       const _schema = '{"direction":"' + dirLabel + '","translation":"...","phonetic":"...","tts":"...","bas_rhin":null,"haut_rhin":null,"notes":"...","literal":null,"register":"..."}';
       const _prompt = "Tu es un expert linguiste specialise dans le dialecte alsacien (Elsassisch), graphie ORTHAL stricte. REGLES IMPORTANTES : ecris morje (jamais Morn/Morgen), ecris geht (jamais gaht/gohn), ich (jamais ìch), wie geht's (jamais wie gaht's), Kerich (jamais Kilch/Kirch), geh (jamais gohn/gang), guet (jamais güet), nit (jamais nìt), isch (jamais ischt), salut se traduit Salü (jamais Hajo : Hajo veut dire ben oui / eh bien), pas de terminaison allemande -en sur les verbes conjugues (mir gehn, jamais mir gehen ; mir mache, jamais mir machen), ne jamais doubler le pronom sujet (Gehn'r uff dr Bal ou Gehn ihr uff dr Bal, jamais Gehn'r ihr), apres 's (= es) le verbe est au singulier ('s lauft e scheener Film, jamais s'spiele e Film), bon appetit se dit E Güeter (Bas-Rhin) ou A guata (Haut-Rhin), jamais En Guete, tout de suite / j'arrive se dit glich (Ich kumm glich), jamais glei, a bientot se dit Bis bàll, jamais uff bald ni auf bald, comment tu t'appelles se dit Wie haischt dü ? (Haut-Rhin : Wie haisch dü ?), jamais wie hescht du, sante ! / a votre sante (pour trinquer) se dit G'sundheit ! ou Züm Wohl ! ou S'guelt ! (mot a mot : ca compte, de es gilt), a tes souhaits (eternuement) se dit G'sundheit !, les noms de communes gardent leur nom officiel sauf nom alsacien tres connu (Strossburi, Kolmer, Milhüse) : ne jamais transformer un nom du Bas-Rhin en -willer en forme haut-rhinoise en -wile (Monswiller reste Monswiller), Angleterre se dit England, Noch eis ! (ou Noch eins !) veut dire Encore un ! / Encore une ! (au Stammtisch : encore un verre). Utilise exclusivement les formes ORTHAL normalisees. DIRECTION : " + dirForce + " Le champ tts contient la traduction alsacienne reecrite en orthographe allemande simple, sans accents, pour qu'une voix de synthese allemande la prononce comme un Alsacien (ex. Güete Morje -> Guäte Morje, Bùschùr -> Buschur) ; dans tts, quand un v alsacien se prononce f, ecris f (ex. Vàtter -> Fatter, viel -> fiel) ; si la traduction est en francais, tts vaut null. Reponds UNIQUEMENT en JSON valide sans backticks : " + _schema + " Texte : " + cleaned;
-      let res;
+      let res, raw;
+      // Délai maximal : au-delà de 60 s, on arrête d'attendre (connexion ou réponse bloquée)
+      const ctrl = new AbortController();
+      let timedOut = false;
+      const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, 60000);
       try {
         res = await fetch("https://elsassisch-proxy.vercel.app/api/translate", {
           method:"POST",
+          signal: ctrl.signal,
           headers:{"Content-Type":"application/json"},
           body: JSON.stringify({
             model:"claude-sonnet-4-6", max_tokens:2000,
             messages:[{ role:"user", content: _prompt }]
           })
         });
+        raw = await res.text();
       } catch (netErr) {
-        console.error("[translate] réseau indisponible :", netErr);
-        const err = new Error("network");
-        err.kind = "network";
+        console.error(timedOut ? "[translate] délai de 60 s dépassé :" : "[translate] réseau indisponible :", netErr);
+        const err = new Error(timedOut ? "timeout" : "network");
+        err.kind = timedOut ? "timeout" : "network";
         throw err;
+      } finally {
+        clearTimeout(timer);
       }
-      const raw = await res.text().catch(() => "");
       let data = null;
       try { data = JSON.parse(raw); } catch { data = null; }
       if (!res.ok || !data || data.error) {
@@ -832,6 +839,7 @@ function AlsacienApp() {
     } catch (e) {
       const ERR_MSG = {
         network:   "Pas de connexion internet",
+        timeout:   "Le service met trop de temps à répondre, réessayez",
         billing:   "Service temporairement indisponible, réessayez plus tard",
         ratelimit: "Trop de demandes, patientez un instant",
         server:    "Erreur du service de traduction"
