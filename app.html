@@ -382,6 +382,50 @@ const QUIZ = [
   { q:"'Noch eis !' veut dire :", a:["C'est assez","Encore un !","Santé !","À demain"], c:1 },
 ];
  
+// ── Quiz aléatoire : questions générées à partir du dictionnaire, des expressions et des phrases ──
+const QUIZ_POOL = (() => {
+  const out = []; const seen = new Set();
+  const add = (als, fr, grp) => {
+    if (!als || !fr) return;
+    als = String(als).split(" / ")[0];
+    const k = als.trim().toLowerCase();
+    if (seen.has(k)) return;
+    seen.add(k); out.push({ als: als.trim(), fr: fr.trim(), grp });
+  };
+  DICTIONARY.filter(d => d.phonetic !== "—").forEach(d => add(d.als, d.fr, d.cat || "dico"));
+  EXPRESSIONS.forEach(e => add(e.als, e.fr, "expr"));
+  COMMENT_DITES_VOUS.forEach(t => (t.items || []).forEach(i => add(i.als, i.fr, "phrase")));
+  return out;
+})();
+const shuffleArr = (a) => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
+const quizNorm = (x) => String(x || "").toLowerCase().replace(/\\(.*?\\)/g, "").replace(/[^a-z0-9àâäéèêëïîôöùûüçæœ]/g, "");
+const makeQuizQuestion = (item) => {
+  const toAls = Math.random() < 0.5;
+  const key = toAls ? "als" : "fr";
+  const same = shuffleArr(QUIZ_POOL.filter(p => p !== item && p.grp === item.grp));
+  const other = shuffleArr(QUIZ_POOL.filter(p => p !== item && p.grp !== item.grp));
+  const used = new Set([quizNorm(item[key])]);
+  const picks = [];
+  for (const p of [...same, ...other]) {
+    if (picks.length >= 3) break;
+    if (quizNorm(p.fr) === quizNorm(item.fr) || quizNorm(p.als) === quizNorm(item.als)) continue;
+    const v = p[key];
+    if (used.has(quizNorm(v))) continue;
+    used.add(quizNorm(v)); picks.push(v);
+  }
+  const answers = shuffleArr([item[key], ...picks]);
+  return {
+    q: toAls ? "Comment dit-on « " + item.fr + " » en alsacien ?" : "Que signifie « " + item.als + " » ?",
+    a: answers, c: answers.indexOf(item[key])
+  };
+};
+const QUIZ_LEN = 15;
+const buildQuiz = () => {
+  const fixed = shuffleArr(QUIZ).slice(0, 4).map(q => { const order = shuffleArr(q.a.map((_, i) => i)); return { ...q, a: order.map(i => q.a[i]), c: order.indexOf(q.c) }; });
+  const gen = shuffleArr(QUIZ_POOL).slice(0, QUIZ_LEN - fixed.length).map(makeQuizQuestion);
+  return shuffleArr([...fixed, ...gen]);
+};
+
 const HUMOR = [
   { q:"Pourquoi les Alsaciens ne jouent pas aux cartes dans la forêt ?", r:"Parce qu'il y a trop de bûche-lards… pardon, bûcherons !", e:"🃏" },
   { q:"Comment appelle-t-on un Alsacien qui perd son sèche-cheveux ?", r:"Un sans-Foehn ! (sans fond)", e:"💨" },
@@ -485,7 +529,7 @@ function AlsacienApp() {
   const [pronPlaying, setPronPlaying] = useState(false);
   const pronLoopRef = useRef(false);
   const pronRateRef = useRef(0.75);
-  const [shuffled] = useState(() => [...QUIZ].sort(()=>Math.random()-0.5).map(q => { const order = q.a.map((_,i)=>i).sort(()=>Math.random()-0.5); return { ...q, a: order.map(i=>q.a[i]), c: order.indexOf(q.c) }; }));
+  const [shuffled, setShuffled] = useState(() => buildQuiz());
   const [wordOfDay] = useState(() => DICTIONARY[Math.floor(Math.random()*DICTIONARY.length)]);
   const [exemples, setExemples] = useState(() => [...EXEMPLES_ALL].sort(()=>Math.random()-0.5).slice(0,6));
   const [lessonCat, setLessonCat] = useState(null);
@@ -503,6 +547,7 @@ function AlsacienApp() {
   const [showCorrect, setShowCorrect] = useState(false);
   const [correctWord, setCorrectWord] = useState("");
   const [correctSugg, setCorrectSugg] = useState("");
+  const [correctContact, setCorrectContact] = useState("");
   const [correctSent, setCorrectSent] = useState(false);
  
   // ── GAMIFICATION & ONBOARDING ──
@@ -727,7 +772,7 @@ function AlsacienApp() {
   useEffect(() => { pronRateRef.current = pronRate; }, [pronRate]);
  
   const translate = async (txt) => {
-    const cleaned = applyAntiGerm(txt || input);
+    const cleaned = applyAntiGerm(txt || input).slice(0, 300);
     if (!cleaned.trim()) return;
     setLoading(true); setResult(null); setShowShare(false);
     const dirLabel = direction === "fr2als" ? "français → alsacien" : "alsacien → français";
@@ -736,14 +781,14 @@ function AlsacienApp() {
       : "Traduis ce texte ALSACIEN en français courant.";
     try {
       const _schema = '{"direction":"' + dirLabel + '","translation":"...","phonetic":"...","tts":"...","bas_rhin":null,"haut_rhin":null,"notes":"...","literal":null,"register":"..."}';
-      const _prompt = "Tu es un expert linguiste specialise dans le dialecte alsacien (Elsassisch), graphie ORTHAL stricte. REGLES IMPORTANTES : ecris morje (jamais Morn/Morgen), ecris geht (jamais gaht/gohn), ich (jamais ìch), wie geht's (jamais wie gaht's), Kerich (jamais Kilch/Kirch), geh (jamais gohn/gang), guet (jamais güet), nit (jamais nìt), isch (jamais ischt), salut se traduit Salü (jamais Hajo : Hajo veut dire ben oui / eh bien), pas de terminaison allemande -en sur les verbes conjugues (mir gehn, jamais mir gehen ; mir mache, jamais mir machen), ne jamais doubler le pronom sujet (Gehn'r uff dr Bal ou Gehn ihr uff dr Bal, jamais Gehn'r ihr), apres 's (= es) le verbe est au singulier ('s lauft e scheener Film, jamais s'spiele e Film), bon appetit se dit E Güeter (Bas-Rhin) ou A guata (Haut-Rhin), jamais En Guete, tout de suite / j'arrive se dit glich (Ich kumm glich), jamais glei, a bientot se dit Bis bàll, jamais uff bald ni auf bald, comment tu t'appelles se dit Wie haischt dü ? (Haut-Rhin : Wie haisch dü ?), jamais wie hescht du, sante ! / a votre sante (pour trinquer) se dit G'sundheit ! ou Züm Wohl ! ou S'guelt ! (mot a mot : ca compte, de es gilt), a tes souhaits (eternuement) se dit G'sundheit !, les noms de communes gardent leur nom officiel sauf nom alsacien tres connu (Strossburi, Kolmer, Milhüse) : ne jamais transformer un nom du Bas-Rhin en -willer en forme haut-rhinoise en -wile (Monswiller reste Monswiller). Utilise exclusivement les formes ORTHAL normalisees. DIRECTION : " + dirForce + " Le champ tts contient la traduction alsacienne reecrite en orthographe allemande simple, sans accents, pour qu'une voix de synthese allemande la prononce comme un Alsacien (ex. Güete Morje -> Guäte Morje, Bùschùr -> Buschur) ; si la traduction est en francais, tts vaut null. Reponds UNIQUEMENT en JSON valide sans backticks : " + _schema + " Texte : " + cleaned;
+      const _prompt = "Tu es un expert linguiste specialise dans le dialecte alsacien (Elsassisch), graphie ORTHAL stricte. REGLES IMPORTANTES : ecris morje (jamais Morn/Morgen), ecris geht (jamais gaht/gohn), ich (jamais ìch), wie geht's (jamais wie gaht's), Kerich (jamais Kilch/Kirch), geh (jamais gohn/gang), guet (jamais güet), nit (jamais nìt), isch (jamais ischt), salut se traduit Salü (jamais Hajo : Hajo veut dire ben oui / eh bien), pas de terminaison allemande -en sur les verbes conjugues (mir gehn, jamais mir gehen ; mir mache, jamais mir machen), ne jamais doubler le pronom sujet (Gehn'r uff dr Bal ou Gehn ihr uff dr Bal, jamais Gehn'r ihr), apres 's (= es) le verbe est au singulier ('s lauft e scheener Film, jamais s'spiele e Film), bon appetit se dit E Güeter (Bas-Rhin) ou A guata (Haut-Rhin), jamais En Guete, tout de suite / j'arrive se dit glich (Ich kumm glich), jamais glei, a bientot se dit Bis bàll, jamais uff bald ni auf bald, comment tu t'appelles se dit Wie haischt dü ? (Haut-Rhin : Wie haisch dü ?), jamais wie hescht du, sante ! / a votre sante (pour trinquer) se dit G'sundheit ! ou Züm Wohl ! ou S'guelt ! (mot a mot : ca compte, de es gilt), a tes souhaits (eternuement) se dit G'sundheit !, les noms de communes gardent leur nom officiel sauf nom alsacien tres connu (Strossburi, Kolmer, Milhüse) : ne jamais transformer un nom du Bas-Rhin en -willer en forme haut-rhinoise en -wile (Monswiller reste Monswiller), Angleterre se dit England, Noch eis ! (ou Noch eins !) veut dire Encore un ! / Encore une ! (au Stammtisch : encore un verre). Utilise exclusivement les formes ORTHAL normalisees. DIRECTION : " + dirForce + " Le champ tts contient la traduction alsacienne reecrite en orthographe allemande simple, sans accents, pour qu'une voix de synthese allemande la prononce comme un Alsacien (ex. Güete Morje -> Guäte Morje, Bùschùr -> Buschur) ; dans tts, quand un v alsacien se prononce f, ecris f (ex. Vàtter -> Fatter, viel -> fiel) ; si la traduction est en francais, tts vaut null. Reponds UNIQUEMENT en JSON valide sans backticks : " + _schema + " Texte : " + cleaned;
       let res;
       try {
         res = await fetch("https://elsassisch-proxy.vercel.app/api/translate", {
           method:"POST",
           headers:{"Content-Type":"application/json"},
           body: JSON.stringify({
-            model:"claude-sonnet-4-6", max_tokens:1000,
+            model:"claude-sonnet-4-6", max_tokens:2000,
             messages:[{ role:"user", content: _prompt }]
           })
         });
@@ -886,7 +931,7 @@ function AlsacienApp() {
       else { setQuizIdx(i=>i+1); setQuizPick(null); }
     }, 1100);
   };
-  const resetQuiz = () => { setQuizIdx(0); setQuizPick(null); setQuizScore(0); setQuizTotal(0); setQuizDone(false); };
+  const resetQuiz = () => { setShuffled(buildQuiz()); setQuizIdx(0); setQuizPick(null); setQuizScore(0); setQuizTotal(0); setQuizDone(false); };
  
   const LESSON_CATS = [
     { id:"salutations", label:"Salutations", emoji:"👋", desc:"Bonjour, merci, au revoir…" },
@@ -1314,8 +1359,9 @@ function AlsacienApp() {
               <div className="tlabel">{direction==="fr2als" ? "🇫🇷 Texte en français" : "🥨 Texte en alsacien"}</div>
               <textarea className="tarea"
                 placeholder={direction==="fr2als" ? "Ex : Je veux une bière, s'il vous plaît…" : "Ex : Ich will e Bier, wànn's beliebt…"}
-                value={input} onChange={e=>setInput(e.target.value)} rows={3}
+                value={input} onChange={e=>setInput(e.target.value.slice(0,300))} maxLength={300} rows={3}
                 onKeyDown={e => { if(e.key==="Enter" && !e.shiftKey){e.preventDefault();translate();}}} />
+              <div style={{fontSize:11,textAlign:"right",marginTop:2,color: input.length>=300 ? "#B8201A" : T.muted}}>{input.length}/300{input.length>=300 ? " · maximum atteint : traduisez en plusieurs fois" : ""}</div>
               {listening && transcript && <div className="transcript-preview">🎙️ {transcript}…</div>}
               <div className="tactions">
                 <button className={\`btn-sq \${listening?"on":""}\`} onClick={toggleVoice}>{listening?"⏹️":"🎙️"}</button>
@@ -1449,7 +1495,7 @@ function AlsacienApp() {
  
           {tab==="quiz" && <>
             <div className="sec-title">Quiz Elsässisch 🎯</div>
-            <div className="sec-sub">{shuffled.length} questions — teste ton niveau !</div>
+            <div className="sec-sub">{shuffled.length} questions tirées au hasard parmi {QUIZ_POOL.length} mots et expressions — des questions différentes à chaque partie !</div>
             {quizDone ? (
               <div className="quiz-wrap">
                 <div className="quiz-score">
@@ -1460,7 +1506,7 @@ function AlsacienApp() {
                      quizScore>=shuffled.length*.75?"👍 Sehr güet ! Encore un peu de pratique !":
                      quizScore>=shuffled.length*.5?"📖 Continue d'apprendre, c'est bien parti !":"🥨 Hopla ! Recommence !"}
                   </div>
-                  <button className="btn-restart" onClick={resetQuiz}>🔄 Recommencer</button>
+                  <button className="btn-restart" onClick={resetQuiz}>🔄 Nouvelle partie</button>
                 </div>
               </div>
             ) : (
@@ -1718,7 +1764,7 @@ function AlsacienApp() {
           </div>
         )}
  
-        <button className="correct-fab" onClick={()=>{ setShowCorrect(true); setCorrectSent(false); setCorrectWord(""); setCorrectSugg(""); }} title="Proposer une correction">
+        <button className="correct-fab" onClick={()=>{ setShowCorrect(true); setCorrectSent(false); setCorrectWord(""); setCorrectSugg(""); setCorrectContact(""); }} title="Proposer une correction">
           ✏️
         </button>
  
@@ -1733,15 +1779,18 @@ function AlsacienApp() {
                 <input className="correct-input" placeholder="Ex : Wie hesch du → devrait être…" value={correctWord} onChange={e=>setCorrectWord(e.target.value)} />
                 <div className="correct-label">Votre correction / suggestion</div>
                 <input className="correct-input" placeholder="Ex : Wie haischt dü ? (Bas-Rhin) · source : OLCA" value={correctSugg} onChange={e=>setCorrectSugg(e.target.value)} />
+                <div className="correct-label">Vous souhaitez une réponse ? (facultatif)</div>
+                <input className="correct-input" placeholder="Votre nom Facebook / Messenger ou votre e-mail" value={correctContact} onChange={e=>setCorrectContact(e.target.value)} />
+                <div style={{fontSize:11,color:T.muted,marginTop:4,lineHeight:1.4}}>Uniquement pour vous répondre au sujet de votre correction.</div>
                 <div className="correct-btns">
                   <button className="correct-cancel" onClick={()=>setShowCorrect(false)}>Annuler</button>
                   <button className="correct-send"
                     disabled={!correctWord.trim()||!correctSugg.trim()}
                     onClick={()=>{
-                      const mailto = \`mailto:jerome75veit@gmail.com?subject=Correction%20Elsassich&body=\${encodeURIComponent("Mot/phrase : "+correctWord+"\\n\\nCorrection proposée : "+correctSugg+"\\n\\nVielmols merci !")}\`;
+                      const mailto = \`mailto:jerome75veit@gmail.com?subject=Correction%20Elsassich&body=\${encodeURIComponent("Mot/phrase : "+correctWord+"\\n\\nCorrection proposée : "+correctSugg+(correctContact.trim()?"\\n\\nContact (pour réponse) : "+correctContact.trim():"")+"\\n\\nVielmols merci !")}\`;
                       const viaMail = () => { (window.ReactNativeWebView && window.ELSASSICH_NATIVE_SHARE) ? window.ReactNativeWebView.postMessage(JSON.stringify({type:"openUrl",url:mailto})) : window.open(mailto); };
                       const platform = window.ReactNativeWebView ? (/iPhone|iPad|iPod/.test(navigator.userAgent) ? "ios-app" : "android-app") : "web";
-                      fetch("https://elsassisch-proxy.vercel.app/api/correction", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ word: correctWord, suggestion: correctSugg, platform }) })
+                      fetch("https://elsassisch-proxy.vercel.app/api/correction", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ word: correctWord, suggestion: correctSugg + (correctContact.trim() ? "\\n\\nContact (pour réponse) : " + correctContact.trim() : ""), platform }) })
                         .then(r => { if (!r.ok) throw new Error("http " + r.status); })
                         .catch(() => viaMail());
                       setCorrectSent(true);
