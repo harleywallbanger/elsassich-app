@@ -442,7 +442,7 @@ const LOCAL_ADS = [
   { name:"Winstub Zum Strissel", city:"Strasbourg", desc:"Cuisine alsacienne authentique, boiseries 1920", tag:"🍷 Winstub traditionnelle", colors:["#6B1414","#A52A2A"] },
   { name:"Cave Vinicole de Hunawihr", city:"Hunawihr (68)", desc:"Riesling, Gewurztraminer, Pinot Gris — Route des Vins", tag:"🍇 Vignerons alsaciens", colors:["#3D1A5C","#7A3DAA"] },
   { name:"Fromagerie Fischer", city:"Munster (68)", desc:"Vrai Munster fermier AOP, affiné en cave naturelle", tag:"🧀 Producteur local", colors:["#4A2800","#8B5000"] },
-  { name:"Marché de Noël · Christkindelsmark", city:"Strasbourg", desc:"Le plus ancien marché de Noël d'Europe — depuis 1570", tag:"🎄 Incontournable", colors:["#0A3D0A","#1A7A1A"] },
+  { name:"Sprochpolitik · Livres d'alsacien", city:"Association, Haut-Rhin", desc:"Conjugaison (150 verbes), méthode « L'alsacien une langue qui s'écrit », Elsass Pass", tag:"📚 Livres en alsacien", colors:["#7A0D08","#B8201A"], url:"https://www.sprochpolitik.org/post/triple-cadeau-du-militant-linguistique-alsacien-dr%C3%A8if%C3%A0ches-gschank-fer-d-r-elsasser-sproch%C3%A0ktivisc" },
 ];
  
 const CATS = ["tous","salutations","quotidien","cuisine","expressions","vêtements","politesse","état","affection","humour","traditions","géographie","météo"];
@@ -1663,7 +1663,7 @@ function AlsacienApp() {
           {tab==="ads" && <>
             <div className="sec-title">Partenaires locaux</div>
             <div className="sec-sub">Soutiens les commerces qui font vivre l'Alsace</div>
-            <div style={{background:"#FFF4D6",color:"#6B4E00",borderRadius:12,padding:"10px 12px",fontSize:13,margin:"4px 0 12px",lineHeight:1.4}}>🚧 <b>Bientôt</b> — les partenaires ci-dessous sont des exemples. Les vrais partenaires locaux arrivent après la phase de test.</div>
+            <div style={{background:"#FFF4D6",color:"#6B4E00",borderRadius:12,padding:"10px 12px",fontSize:13,margin:"4px 0 12px",lineHeight:1.4}}>🚧 <b>Bientôt</b> — à part Sprochpolitik, les partenaires ci-dessous sont des exemples. Les vrais partenaires locaux arrivent après la phase de test.</div>
             {LOCAL_ADS.map((ad,i) => (
               <div key={i} className="adcard" style={{background:\`linear-gradient(135deg,\${ad.colors[0]},\${ad.colors[1]})\`}}>
                 <div className="adlogo">{ad.tag.split(" ")[0]}</div>
@@ -1673,7 +1673,9 @@ function AlsacienApp() {
                   <div className="addesc">{ad.desc}</div>
                   <div className="adtag">{ad.tag}</div>
                 </div>
-                <button className="adcta" disabled style={{opacity:.6,cursor:"default"}}>Bientôt</button>
+                {ad.url
+                  ? <button className="adcta" onClick={()=>openExternal(ad.url)}>Voir</button>
+                  : <button className="adcta" disabled style={{opacity:.6,cursor:"default"}}>Bientôt</button>}
               </div>
             ))}
             <div className="info-box">
