@@ -549,6 +549,9 @@ function AlsacienApp() {
   const [correctSugg, setCorrectSugg] = useState("");
   const [correctContact, setCorrectContact] = useState("");
   const [correctSent, setCorrectSent] = useState(false);
+
+  // ── POLITIK : pop-up de mobilisation (config distante politik.json, sans mise à jour des stores) ──
+  const [politik, setPolitik] = useState(null);
  
   // ── GAMIFICATION & ONBOARDING ──
   const today = new Date().toDateString();
@@ -556,6 +559,32 @@ function AlsacienApp() {
     try { return !Storage.getItem('els_onboarded'); } catch { return true; }
   });
   const [onbSlide, setOnbSlide] = useState(0);
+  useEffect(() => {
+    if (showOnboarding) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      fetch("https://harleywallbanger.github.io/elsassich-app/politik.json?t=" + Date.now(), { cache: "no-store" })
+        .then(r => r.ok ? r.json() : null)
+        .then(cfg => {
+          if (cancelled || !cfg || !cfg.active || !cfg.id || !cfg.url) return;
+          if (cfg.until && new Date() > new Date(cfg.until + "T23:59:59")) return;
+          const key = "els_politik_" + cfg.id;
+          let st = {};
+          try { st = JSON.parse(Storage.getItem(key) || "{}"); } catch {}
+          if (st.done) return;
+          const everyDays = cfg.everyDays || 3;
+          if (st.last && Date.now() - st.last < everyDays * 86400000) return;
+          try { Storage.setItem(key, JSON.stringify({ last: Date.now() })); } catch {}
+          setPolitik(cfg);
+        })
+        .catch(() => {});
+    }, 4000);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [showOnboarding]);
+  const closePolitik = (forever) => {
+    if (forever && politik) { try { Storage.setItem("els_politik_" + politik.id, JSON.stringify({ done: true })); } catch {} }
+    setPolitik(null);
+  };
   const [xp, setXp] = useState(() => { try { return parseInt(Storage.getItem('els_xp')||'0'); } catch { return 0; } });
   const [streak, setStreak] = useState(() => { try { return parseInt(Storage.getItem('els_streak')||'0'); } catch { return 0; } });
   const [showLevelUp, setShowLevelUp] = useState(null);
@@ -1823,6 +1852,25 @@ function AlsacienApp() {
           </div>
         )}
  
+        {politik && (
+          <div className="correct-modal" onClick={e=>{ if(e.target===e.currentTarget) closePolitik(false); }}>
+            <div className="correct-sheet">
+              <div className="correct-handle"/>
+              <div style={{fontSize:11,color:T.accent,fontWeight:700,textTransform:"uppercase",letterSpacing:".8px",marginBottom:6}}>🗳️ Politik</div>
+              <div className="correct-title">{politik.title}</div>
+              <div className="correct-sub" style={{fontSize:14,color:T.sub}}>{politik.text}</div>
+              {politik.by && <div style={{fontSize:11,color:T.muted,marginTop:-8,marginBottom:16}}>{politik.by}</div>}
+              <div className="correct-btns">
+                <button className="correct-cancel" onClick={()=>closePolitik(false)}>Plus tard</button>
+                <button className="correct-send" onClick={()=>{ openExternal(politik.url); closePolitik(true); }}>{politik.button || "Signer"}</button>
+              </div>
+              <div style={{textAlign:"center",marginTop:14}}>
+                <button onClick={()=>closePolitik(true)} style={{background:"none",border:"none",color:T.muted,fontSize:12,textDecoration:"underline",cursor:"pointer",fontFamily:"'Outfit',sans-serif"}}>Ne plus afficher</button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {(()=>{
           const adIdx = Math.floor(Date.now()/30000) % LOCAL_ADS.length;
           const ad = LOCAL_ADS[adIdx];
