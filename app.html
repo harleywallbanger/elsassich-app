@@ -18,6 +18,8 @@
     .sp-start-btn:hover{background:rgba(255,255,255,0.25)}
     .sp-emoji{font-size:72px;margin-bottom:20px;animation:bounce 1.2s ease-in-out infinite}
     .sp-title{font-family:'Cormorant Garamond',serif;font-size:36px;color:#fff;font-weight:700;margin-bottom:8px}
+    .sp-ich,.hdr-ich{font-style:italic;font-weight:600;color:#F6C945;margin-left:1px}
+    .sp-wink{font-size:12px;color:rgba(255,255,255,.6);letter-spacing:.5px;margin:-4px 0 10px;font-style:italic}
     .sp-sub{font-size:14px;color:rgba(255,255,255,.75);letter-spacing:1px}
     .sp-dots{display:flex;gap:8px;margin-top:28px}
     .sp-dot{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.4);animation:blink 1.2s ease-in-out infinite}
@@ -89,8 +91,9 @@
 <body>
   <div id="splash">
     <div class="sp-emoji">🥨</div>
-    <div class="sp-title">Elsassich</div>
-    <div class="sp-sub">Le dialecte alsacien vivant</div>
+    <div class="sp-title" aria-label="Elsassich">Elsass<span class="sp-ich">ich</span></div>
+    <div class="sp-wink">Elsass + ich · l'Alsace et moi</div>
+    <div class="sp-sub">La langue alsacienne vivante</div>
     <div class="sp-dots"><div class="sp-dot"></div><div class="sp-dot"></div><div class="sp-dot"></div></div>
     <div class="sp-sub" style="margin-top:16px;font-size:13px;opacity:0.7">Apprenez l'alsacien, la langue du cœur de l'Alsace</div>
     <button class="sp-start-btn" onclick="document.getElementById('splash').classList.add('hide');setTimeout(()=>document.getElementById('splash').remove(),600)">Uf geht's ! →</button>
@@ -185,7 +188,7 @@ const ONBOARDING = [
     emoji:"🦢", accent:"#B8201A",
     col1:"#5C0A06", col2:"#B8201A", col3:"#D4302A",
     title:"Bienvenue dans Elsassich !",
-    sub:"Le dialecte alsacien vivant",
+    sub:"La langue alsacienne vivante",
     desc:"Traduis n'importe quelle phrase en alsacien authentique grâce à l'intelligence artificielle. Créé avec ❤️ par Claude & Jérôme.",
     features:["🔤 Traduction par IA","🔊 Prononciation","🗣️ Dictée vocale"],
     cta:"Continuer",
@@ -197,7 +200,7 @@ const ONBOARDING = [
 const LEVELS = [
   { min:0,    label:"Nübling",             icon:"🐣", desc:"Petit nouveau" },
   { min:50,   label:"Lehrling",            icon:"📖", desc:"Apprenti alsacien" },
-  { min:150,  label:"Schüeler",            icon:"🎒", desc:"Écolier du dialecte" },
+  { min:150,  label:"Schüeler",            icon:"🎒", desc:"Écolier de l'alsacien" },
   { min:300,  label:"Quatscher",           icon:"🗣️", desc:"Tu commences à bavarder" },
   { min:500,  label:"Kenner",              icon:"🧠", desc:"Vrai connaisseur" },
   { min:800,  label:"Alsacien d'honneur",  icon:"🥨", desc:"Presque un local !" },
@@ -1271,7 +1274,7 @@ function AlsacienApp() {
           <div style={{textAlign:"center",marginBottom:18}}>
             <div style={{fontSize:52,marginBottom:6}}>🥨</div>
             <div className="onb-title">Bienvenue dans Elsassich !</div>
-            <div className="onb-sub">Le dialecte alsacien vivant</div>
+            <div className="onb-sub">La langue alsacienne vivante · Elsass + ich, l'Alsace et moi</div>
           </div>
           <div style={{display:"flex",flexDirection:"column",gap:10,marginBottom:20}}>
             {[
@@ -1318,8 +1321,8 @@ function AlsacienApp() {
           <div className="hdr-inner">
             <div className="hdr-badge">🥨</div>
             <div className="hdr-text">
-              <h1>Elsassich <em>/ Alsacien</em></h1>
-              <p>Le dialecte alsacien · D'Elsässer Wörterbuech</p>
+              <h1 aria-label="Elsassich, Alsacien">Elsass<span className="hdr-ich">ich</span> <em>/ Alsacien</em></h1>
+              <p>La langue alsacienne · D'Elsässer Wörterbuech</p>
               <p style={{marginTop:6,fontSize:11.5,color:"rgba(255,255,255,0.95)",fontWeight:600,letterSpacing:"0.2px",fontStyle:"italic"}}>🤝 Claude &amp; Jérôme vous offrent l'Alsace !</p>
             </div>
           </div>
@@ -1506,7 +1509,7 @@ function AlsacienApp() {
  
           {tab==="expressions" && <>
             <div className="sec-title">Expressions idiomatiques</div>
-            <div className="sec-sub">Les vraies perles du dialecte — tape pour dévoiler</div>
+            <div className="sec-sub">Les vraies perles de l'alsacien — tape pour dévoiler</div>
             {EXPRESSIONS.map((e,i) => (
               <div key={i} className="ecard" onClick={()=>setFlipped(flipped===i?null:i)}>
                 <div className="ecard-head">
@@ -1856,7 +1859,6 @@ function AlsacienApp() {
           <div className="correct-modal" onClick={e=>{ if(e.target===e.currentTarget) closePolitik(false); }}>
             <div className="correct-sheet">
               <div className="correct-handle"/>
-              <div style={{fontSize:11,color:T.accent,fontWeight:700,textTransform:"uppercase",letterSpacing:".8px",marginBottom:6}}>🗳️ Politik</div>
               <div className="correct-title">{politik.title}</div>
               <div className="correct-sub" style={{fontSize:14,color:T.sub}}>{politik.text}</div>
               {politik.by && <div style={{fontSize:11,color:T.muted,marginTop:-8,marginBottom:16}}>{politik.by}</div>}
