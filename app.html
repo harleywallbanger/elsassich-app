@@ -558,6 +558,8 @@ function AlsacienApp() {
   const [lessonKnown, setLessonKnown] = useState([]);
   const recRef = useRef(null);
   const shareRef = useRef(null);
+  const inputRef = useRef(null);
+  const [dictHint, setDictHint] = useState(false);
   const [cdvTheme, setCdvTheme] = useState(0);
   const [cdvExpanded, setCdvExpanded] = useState(null);
   const [showCorrect, setShowCorrect] = useState(false);
@@ -899,6 +901,26 @@ function AlsacienApp() {
     setLoading(false);
   };
  
+  // App native (WebView) : elle n'a pas la permission micro. ReactNativeWebView manque dans
+  // les anciennes versions iOS, d'où le repli sur l'user-agent (une WebView iOS n'annonce
+  // pas « Safari », une WebView Android annonce « wv »).
+  const isNativeApp = () => {
+    if (window.ReactNativeWebView) return true;
+    const ua = navigator.userAgent;
+    if (/iPhone|iPad|iPod/.test(ua)) return !ua.includes("Safari/") && !navigator.standalone;
+    return ua.includes("Android") && ua.includes("; wv)");
+  };
+  // Le focus doit se faire pendant l'appui, sans délai, sinon iOS n'ouvre pas le clavier.
+  const dictate = () => {
+    if (!isNativeApp()) {
+      if (tab !== "translate") setTab("translate");
+      setTimeout(toggleVoice, tab !== "translate" ? 300 : 0);
+      return;
+    }
+    ReactDOM.flushSync(() => { setTab("translate"); setDictHint(true); });
+    inputRef.current?.focus();
+  };
+
   const toggleVoice = () => {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     const micMsg = /Android/i.test(navigator.userAgent) ? "Sur Android, le micro de l'appli n'est pas encore activé : utilise le micro de ton clavier (l'icône 🎤 du clavier) pour dicter ta phrase." : "Autorise le micro pour Elsassich dans les Réglages de ton téléphone, ou utilise le micro de ton clavier (l'icône 🎤 du clavier).";
@@ -1410,14 +1432,15 @@ function AlsacienApp() {
             </div>
             <div className="tbox">
               <div className="tlabel">{direction==="fr2als" ? "🇫🇷 Texte en français" : "🥨 Texte en alsacien"}</div>
-              <textarea className="tarea"
+              <textarea className="tarea" ref={inputRef}
                 placeholder={direction==="fr2als" ? "Ex : Je veux une bière, s'il vous plaît…" : "Ex : Ich will e Bier, wànn's beliebt…"}
-                value={input} onChange={e=>setInput(e.target.value.slice(0,300))} maxLength={300} rows={3}
+                value={input} onChange={e=>{ setInput(e.target.value.slice(0,300)); setDictHint(false); }} maxLength={300} rows={3}
                 onKeyDown={e => { if(e.key==="Enter" && !e.shiftKey){e.preventDefault();translate();}}} />
               <div style={{fontSize:11,textAlign:"right",marginTop:2,color: input.length>=300 ? "#B8201A" : T.muted}}>{input.length}/300{input.length>=300 ? " · maximum atteint : traduisez en plusieurs fois" : ""}</div>
+              {dictHint && <div className="transcript-preview" role="status">Pour dicter, touche l'icône 🎤 de ton clavier.</div>}
               {listening && transcript && <div className="transcript-preview">🎙️ {transcript}…</div>}
               <div className="tactions">
-                <button className={\`btn-sq \${listening?"on":""}\`} onClick={toggleVoice}>{listening?"⏹️":"🎙️"}</button>
+                <button className={\`btn-sq \${listening?"on":""}\`} onClick={dictate}>{listening?"⏹️":"🎙️"}</button>
                 <button className="btn-main" onClick={()=>translate()} disabled={loading||!input.trim()}>
                   {loading?"…":"🥨 Hop !"}
                 </button>
@@ -1904,10 +1927,7 @@ function AlsacienApp() {
               <div className="bb-sep"/>
               <button
                 className={"bb-mic"+(listening?" on":"")}
-                onClick={()=>{
-                  if(tab!=="translate") setTab("translate");
-                  setTimeout(toggleVoice, tab!=="translate"?300:0);
-                }}
+                onClick={dictate}
                 title={listening?"Arrêter la dictée":"Dicter une phrase"}>
                 <div className="bb-mic-ring"/>
                 <div className="bb-mic-ico">{listening?"⏹️":"🎙️"}</div>
