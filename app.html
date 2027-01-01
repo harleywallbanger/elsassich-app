@@ -701,8 +701,10 @@ function AlsacienApp() {
   // Voix native (appli Android/iOS) : la WebView Android n'a pas speechSynthesis,
   // l'appli injecte window.ELSASSICH_NATIVE_TTS et prononce via expo-speech.
   // Sur iPhone, on garde la voix de la page : la voix native y est muette (version 1.1.0).
-  const hasNativeTTS = () => !!(window.ReactNativeWebView && window.ELSASSICH_NATIVE_TTS)
-    && !(window.speechSynthesis && /iPhone|iPad|iPod/.test(navigator.userAgent));
+  // Sur Android, le signal de l'appli peut se perdre au chargement : sans voix dans
+  // la page, on passe toujours par la voix native.
+  const hasNativeTTS = () => !!window.ReactNativeWebView
+    && (!window.speechSynthesis || (!!window.ELSASSICH_NATIVE_TTS && !/iPhone|iPad|iPod/.test(navigator.userAgent)));
   const ttsCbRef = useRef({});
   useEffect(() => {
     window.__elsTtsDone = (id) => { const cb = ttsCbRef.current[id]; delete ttsCbRef.current[id]; cb?.(); };
