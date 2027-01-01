@@ -886,6 +886,15 @@ function AlsacienApp() {
         }
         parsed.translation = t;
       }
+      // Non : Në (Bas-Rhin) / Nai (Haut-Rhin). L'IA oublie parfois les variantes, on les complète
+      if (direction === "fr2als" && typeof parsed.translation === "string") {
+        const nonRe = /(^|[^\\p{L}])(n)ë(?!\\p{L})/giu;
+        const nai = parsed.translation.replace(nonRe, "$1$2ai");
+        if (nai !== parsed.translation) {
+          parsed.bas_rhin = parsed.bas_rhin || parsed.translation;
+          parsed.haut_rhin = parsed.haut_rhin || nai;
+        }
+      }
       if (parsed.phonetic) {
         let p = parsed.phonetic;
         p = p.replace(/ɡaːts/g, "ɡeːts").replace(/gaːts/g, "geːts");
