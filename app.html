@@ -203,7 +203,7 @@ const ONBOARDING = [
     col1:"#5C0A06", col2:"#B8201A", col3:"#D4302A",
     title:"Bienvenue dans Elsassich !",
     sub:"La langue alsacienne vivante",
-    desc:"Traduis n'importe quelle phrase en alsacien authentique grâce à l'intelligence artificielle. Créé avec ❤️ par Claude & Jérôme.",
+    desc:"Traduis n'importe quelle phrase en alsacien grâce à l'intelligence artificielle. Créé avec ❤️ par Claude & Jérôme.",
     features:["🔤 Traduction par IA","🔊 Prononciation","🗣️ Dictée vocale"],
     cta:"Continuer",
   },
@@ -916,7 +916,7 @@ function AlsacienApp() {
       setResult({
         translation: ERR_MSG[kind],
         notes: "",
-        direction:dirLabel, phonetic:"", bas_rhin:null, haut_rhin:null, literal:null, register:"—" });
+        direction:dirLabel, phonetic:"", bas_rhin:null, haut_rhin:null, literal:null, register:"—", erreur:true });
     }
     setLoading(false);
   };
@@ -1359,9 +1359,6 @@ function AlsacienApp() {
           <button className="onb-btn" onClick={finishOnboarding}>
             Hopla, c'est parti ! 🥨
           </button>
-          <div style={{textAlign:"center",fontSize:11,color:"#9A8070",marginTop:12,lineHeight:1.5}}>
-            🤝 Claude &amp; Jérôme vous offrent l'Alsace
-          </div>
         </div>
       </div>
     </>
@@ -1378,7 +1375,6 @@ function AlsacienApp() {
             <div className="hdr-text">
               <h1 aria-label="Elsassich, Alsacien">Elsass<span className="hdr-ich">ich</span> <em>/ Alsacien</em></h1>
               <p>La langue alsacienne · D'Elsässer Wörterbuech</p>
-              <p style={{marginTop:6,fontSize:11.5,color:"rgba(255,255,255,0.95)",fontWeight:600,letterSpacing:"0.2px",fontStyle:"italic"}}>🤝 Claude &amp; Jérôme vous offrent l'Alsace !</p>
             </div>
           </div>
           <div className="hdr-rule"/>
@@ -1483,6 +1479,10 @@ function AlsacienApp() {
                 )}
                 {result.register && <span className="reg-tag">🏷️ {result.register}</span>}
                 {result.notes && <div className="res-note" style={{marginTop:10}}>🧠 {result.notes}</div>}
+                {!result.erreur && <div style={{marginTop:10,fontSize:12,lineHeight:1.5,color:"rgba(255,255,255,.9)"}}>
+                  Traduction par IA (Claude), sans garantie. Une erreur ?{" "}
+                  <button onClick={()=>{ setShowCorrect(true); setCorrectSent(false); setCorrectWord(result.translation); setCorrectSugg(""); setCorrectContact(""); }} style={{background:"none",border:"none",padding:"4px 0",font:"inherit",fontWeight:700,color:"#fff",textDecoration:"underline",cursor:"pointer"}}>Propose une correction</button>
+                </div>}
                 <div className="res-actions" ref={shareRef}>
                   <button className="res-btn" onClick={() => speak(result.translation,"res",result.tts)}>{speaking==="res"?"🔊 Lecture…":"🔊 Écouter"}</button>
                   <button className="res-btn" onClick={() => setShowShare(s=>!s)}>📤 Envoyer</button>
@@ -1878,7 +1878,7 @@ function AlsacienApp() {
                 <div className="correct-label">Mot ou phrase à corriger</div>
                 <input className="correct-input" placeholder="Ex : Wie hesch du → devrait être…" value={correctWord} onChange={e=>setCorrectWord(e.target.value)} />
                 <div className="correct-label">Votre correction / suggestion</div>
-                <input className="correct-input" placeholder="Ex : Wie haischt dü ? (Bas-Rhin) · source : OLCA" value={correctSugg} onChange={e=>setCorrectSugg(e.target.value)} />
+                <input className="correct-input" placeholder="Ex : Wie haischt dü ? (Bas-Rhin)" value={correctSugg} onChange={e=>setCorrectSugg(e.target.value)} />
                 <div className="correct-label">Vous souhaitez une réponse ? (facultatif)</div>
                 <input className="correct-input" placeholder="Votre nom Facebook / Messenger ou votre e-mail" value={correctContact} onChange={e=>setCorrectContact(e.target.value)} />
                 <div style={{fontSize:11,color:T.muted,marginTop:4,lineHeight:1.4}}>Uniquement pour vous répondre au sujet de votre correction.</div>
